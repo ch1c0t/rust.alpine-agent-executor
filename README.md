@@ -5,17 +5,17 @@ dedicated QEMU virtio-serial port. No guest network interface, IP address,
 or SSH server is required.
 
 The service discovers the port by its stable name under
-\`/sys/class/virtio-ports/*/name\`; it does not assume a fixed
-\`/dev/vport*\` number. It rescans while waiting, treats HUP/ERR/EOF as
+`/sys/class/virtio-ports/*/name`; it does not assume a fixed
+`/dev/vport*` number. It rescans while waiting, treats HUP/ERR/EOF as
 disconnection, stops a running child when the transport disappears, and
 reopens the port after it is hot-plugged again.
 
 ## Build
 
-\`\`\`sh
+```sh
 cargo build --release
 cargo test
-\`\`\`
+```
 
 The release profile enables LTO, one codegen unit and stripping. The binary
 is intended to be built for the guest architecture (for example, Alpine
@@ -25,39 +25,39 @@ Linux x86_64 or aarch64).
 
 Add a dedicated port alongside the existing QEMU Guest Agent port:
 
-\`\`\`sh
+```sh
 -chardev socket,id=agent_exec,path=/run/alpine.agent/exec.sock,server=on,wait=off
 -device virtserialport,chardev=agent_exec,name=org.alpine.agent.exec.0
-\`\`\`
+```
 
 QEMU owns the host-side listening socket. The executor opens the guest-side
 virtio character device. Keep QGA on its existing port. Put the socket in a
-host directory accessible only to the \`alpine.agent\` process and QEMU.
+host directory accessible only to the `alpine.agent` process and QEMU.
 
 ## Run in the guest
 
-\`\`\`sh
-alpine-agent-executor \\
-  --port-name org.alpine.agent.exec.0 \\
-  --audit-log /var/log/alpine-agent-executor/audit.jsonl \\
+```sh
+alpine-agent-executor \
+  --port-name org.alpine.agent.exec.0 \
+  --audit-log /var/log/alpine-agent-executor/audit.jsonl \
   --runs-dir /var/lib/alpine-agent-executor/runs
-\`\`\`
+```
 
 For OpenRC, install the supplied service files:
 
-\`\`\`sh
-install -m 0755 packaging/alpine-agent-executor.initd \\
+```sh
+install -m 0755 packaging/alpine-agent-executor.initd \
   /etc/init.d/alpine-agent-executor
-install -m 0644 packaging/alpine-agent-executor.confd \\
+install -m 0644 packaging/alpine-agent-executor.confd \
   /etc/conf.d/alpine-agent-executor
 rc-update add alpine-agent-executor default
 rc-service alpine-agent-executor start
-\`\`\`
+```
 
 The service starts before the device exists and waits for it to appear.
 When unplugged, the active command is terminated and the executor returns to
 discovery mode. It also handles the device node being assigned a different
-\`vport\` number after reconnection.
+`vport` number after reconnection.
 
 ## Security boundary
 
