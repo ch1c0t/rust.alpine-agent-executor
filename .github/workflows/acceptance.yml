@@ -1,0 +1,23 @@
+name: Acceptance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  rspec:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Download executable artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: alpine-agent-executor
+          path: artifact
+
+      - name: Run acceptance tests
+        run: scripts/ci/run-acceptance.sh artifact/alpine-agent-executor.tar.gz
