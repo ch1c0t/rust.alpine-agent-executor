@@ -2,5 +2,5 @@ mod reader;
 mod readers;
 mod types;
 
-pub(super) use readers::start;
-pub(super) use types::Output;
+pub(crate) use readers::start;
+pub(crate) use types::Output;
