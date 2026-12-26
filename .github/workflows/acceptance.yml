@@ -10,8 +10,8 @@ jobs:
   rspec:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch source
-        run: scripts/ci/checkout-source.sh
+      - name: Checkout source
+        uses: actions/checkout@v7
 
       - name: Download executable artifact
         uses: actions/download-artifact@v4
