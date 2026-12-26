@@ -1,3 +1,4 @@
+mod completion;
 mod failed_value;
 mod start_failed;
 mod success;
