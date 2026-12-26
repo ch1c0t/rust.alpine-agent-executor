@@ -2,4 +2,4 @@ mod open;
 mod record;
 mod serve;
 
-pub use serve::serve;
+pub(super) use serve::serve;
