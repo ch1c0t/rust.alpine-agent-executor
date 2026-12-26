@@ -12,5 +12,10 @@ pub(super) fn check(request: &Request) -> Result<(), String> {
     if request.args.iter().any(|arg| arg.contains('\0')) {
         return Err("arguments must not contain NUL bytes".into());
     }
+    if request.cwd.as_ref().is_some_and(|path| {
+        path.as_os_str().to_string_lossy().contains('\0')
+    }) {
+        return Err("cwd contains a NUL byte".into());
+    }
     Ok(())
 }
