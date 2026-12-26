@@ -6,9 +6,9 @@ use base64::Engine;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::process::ExitStatusExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -235,6 +235,8 @@ fn execute_request(
         Err(error) => return Err(error),
     };
 
+    stdout_file.sync_all()?;
+    stderr_file.sync_all()?;
     stdout_file.sync_all()?;
     stderr_file.sync_all()?;
     let stdout_digest = hash_file(&stdout_path)?;
@@ -464,8 +466,17 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 fn hash_file(path: &Path) -> io::Result<String> {
-    let bytes = fs::read(path)?;
-    Ok(sha256(&bytes))
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 16 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn terminate_child(child: &mut Child) {
