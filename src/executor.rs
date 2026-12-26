@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -281,6 +281,14 @@ fn spawn_and_stream(
     if let Some(cwd) = &request.cwd {
         command.current_dir(cwd);
     }
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
 
     let mut child = command.spawn()?;
     let pid = child.id();
@@ -291,7 +299,7 @@ fn spawn_and_stream(
     spawn_reader(stderr, "stderr", sender.clone());
     drop(sender);
 
-    audit.record("process_started", json!({
+    if let Err(error) = audit.record("process_started", json!({
         "request_id": request_id,
         "pid": pid,
         "executable": request.executable,
@@ -300,7 +308,10 @@ fn spawn_and_stream(
         "euid": unsafe { libc::geteuid() },
         "gid": unsafe { libc::getgid() },
         "egid": unsafe { libc::getegid() },
-    }))?;
+    })) {
+        terminate_child(&mut child);
+        return Err(error);
+    }
 
     let deadline = Instant::now() + request.timeout();
     let mut completed_readers = 0;
@@ -323,8 +334,7 @@ fn spawn_and_stream(
                 Some(status) => exit_status = Some(status),
                 None if Instant::now() >= deadline => {
                     timed_out = true;
-                    let _ = child.kill();
-                    exit_status = Some(child.wait()?);
+                    exit_status = Some(terminate_child(&mut child)?);
                 }
                 None => {}
             }
@@ -479,9 +489,13 @@ fn hash_file(path: &Path) -> io::Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn terminate_child(child: &mut Child) {
+fn terminate_child(child: &mut Child) -> io::Result<std::process::ExitStatus> {
+    let process_group = -(child.id() as i32);
+    unsafe {
+        libc::kill(process_group, libc::SIGKILL);
+    }
     let _ = child.kill();
-    let _ = child.wait();
+    child.wait()
 }
 
 fn disconnected() -> io::Error {
