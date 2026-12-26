@@ -9,34 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Fetch source
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --depth 1 origin "$GITHUB_REF"
-          git checkout --detach FETCH_HEAD
-      - name: Install Rust if needed
-        run: |
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y --profile minimal --default-toolchain stable
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
-      - name: Format Rust sources
-        run: cargo fmt --all
-      - name: Check source file limits
-        run: |
-          find src -type f -print0 | while IFS= read -r -d '' file; do
-            awk '
-              length($0) >= 74 {
-                printf "%s:%d: line has %d characters\n", FILENAME, NR, length($0)
-                failed = 1
-              }
-              END {
-                if (NR >= 37) {
-                  printf "%s: file has %d lines\n", FILENAME, NR
-                  failed = 1
-                }
-                exit failed
-              }
-            ' "$file" || exit 1
-          done
+        run: scripts/ci/checkout-source.sh
+
+      - name: Install Rust
+        run: scripts/ci/install-rust.sh
+
+      - name: Format and check Rust sources
+        run: scripts/ci/lint.sh

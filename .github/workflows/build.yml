@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch source
+        run: scripts/ci/checkout-source.sh
+
+      - name: Install Rust
+        run: scripts/ci/install-rust.sh
+
+      - name: Test and build release executable
+        run: scripts/ci/build.sh
+
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpine-agent-executor
+          path: dist/alpine-agent-executor.tar.gz
+          if-no-files-found: error

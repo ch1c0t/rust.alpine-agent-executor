@@ -9,15 +9,24 @@ require "timeout"
 require "rspec"
 
 ROOT = File.expand_path("..", __dir__)
-BINARY = File.join(ROOT, "target", "debug", "alpine-agent-executor")
+BINARY = ENV.fetch(
+  "ALPINE_AGENT_EXECUTOR",
+  File.join(ROOT, "target", "debug", "alpine-agent-executor")
+)
 
 RSpec.configure do |config|
   config.before(:suite) do
-    _stdout, stderr, status = Open3.capture3(
-      "cargo", "build", "--manifest-path", File.join(ROOT, "Cargo.toml"),
-      chdir: ROOT
-    )
-    raise "cargo build failed:\n#{stderr}" unless status.success?
+    unless ENV.key?("ALPINE_AGENT_EXECUTOR")
+      _stdout, stderr, status = Open3.capture3(
+        "cargo", "build", "--manifest-path",
+        File.join(ROOT, "Cargo.toml"),
+        chdir: ROOT
+      )
+      raise "cargo build failed:\n#{stderr}" unless status.success?
+    end
+    unless File.executable?(BINARY)
+      raise "executor is not executable: #{BINARY}"
+    end
   end
 end
 
