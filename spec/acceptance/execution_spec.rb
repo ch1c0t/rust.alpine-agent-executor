@@ -79,6 +79,24 @@ RSpec.describe "virtio-serial command execution" do
     end
   end
 
+
+  it "rejects loader and PATH environment overrides" do
+    with_executor do
+      master, slave, entry = plug_port
+      sleep 0.1
+      send_request(master, {
+        protocol: 1,
+        request_id: "unsafe-env",
+        executable: "/bin/true",
+        env: {"LD_PRELOAD" => "/tmp/inject.so"}
+      })
+      event = read_event(master)
+      expect(event["type"]).to eq("request_rejected")
+      expect(event["detail"]).to include("environment")
+      unplug_port(master, slave, entry)
+    end
+  end
+
   it "terminates a command on timeout" do
     with_executor do
       master, slave, entry = plug_port
