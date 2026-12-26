@@ -1,18 +1,8 @@
 use crate::protocol::Request;
-use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::{directory, files, manifest};
-
-pub struct RunArtifacts {
-    pub directory: PathBuf,
-    pub stdout_path: PathBuf,
-    pub stderr_path: PathBuf,
-    pub stdout: File,
-    pub stderr: File,
-    pub manifest_sha: String,
-}
+use super::{directory, files, manifest, RunArtifacts};
 
 impl RunArtifacts {
     pub fn create(
