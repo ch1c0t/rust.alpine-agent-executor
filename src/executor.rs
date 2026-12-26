@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::process::ExitStatusExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -234,6 +235,8 @@ fn execute_request(
         Err(error) => return Err(error),
     };
 
+    stdout_file.sync_all()?;
+    stderr_file.sync_all()?;
     let stdout_digest = hash_file(&stdout_path)?;
     let stderr_digest = hash_file(&stderr_path)?;
     let finished = timestamp_ms();
@@ -291,6 +294,10 @@ fn spawn_and_stream(
         "pid": pid,
         "executable": request.executable,
         "args": request.args,
+        "uid": unsafe { libc::getuid() },
+        "euid": unsafe { libc::geteuid() },
+        "gid": unsafe { libc::getgid() },
+        "egid": unsafe { libc::getegid() },
     }))?;
 
     let deadline = Instant::now() + request.timeout();
@@ -423,7 +430,10 @@ fn create_run_directory(root: &Path, request_id: &str) -> io::Result<PathBuf> {
         };
         let path = root.join(name);
         match fs::create_dir(&path) {
-            Ok(()) => return Ok(path),
+            Ok(()) => {
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+                return Ok(path);
+            },
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
@@ -435,7 +445,11 @@ fn create_run_directory(root: &Path, request_id: &str) -> io::Result<PathBuf> {
 }
 
 fn create_output(path: &Path) -> io::Result<File> {
-    OpenOptions::new().create_new(true).write(true).open(path)
+    OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)
 }
 
 fn write_json(path: &Path, value: &Value) -> io::Result<()> {
