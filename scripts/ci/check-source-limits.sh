@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-find src -type f -print0 | while IFS= read -r -d '' file; do
+find src spec -type f -print0 | while IFS= read -r -d '' file; do
   awk '
     length($0) >= 74 {
       printf "%s:%d: line has %d characters\n",
