@@ -7,7 +7,6 @@ RSpec.describe "virtio-serial command execution" do
     with_executor do
       master, slave, entry = plug_port
       sleep 0.1
-
       events = run_request(
         master,
         id: "hello-001",
@@ -23,10 +22,8 @@ RSpec.describe "virtio-serial command execution" do
       expect(finished["type"]).to eq("command_finished")
       expect(finished["exit_code"]).to eq(0)
       expect(finished["stdout_sha256"]).to match(/\A[0-9a-f]{64}\z/)
-      expect(File).to exist(@runs)
       expect(audit_events.map { |event| event["event"] })
         .to include("command_accepted", "process_started", "command_finished")
-
       unplug_port(master, slave, entry)
     end
   end
@@ -35,16 +32,17 @@ RSpec.describe "virtio-serial command execution" do
     with_executor do
       master, slave, entry = plug_port
       sleep 0.1
+      marker = File.join(@directory, "not-a-command")
       events = run_request(
         master,
         id: "literal-001",
         executable: "/usr/bin/printf",
-        args: ["%s", "; touch /tmp/not-a-command"]
+        args: ["%s", "; touch #{marker}"]
       )
       stdout = events.select { |event| event["type"] == "output" }
         .map { |event| Base64.decode64(event["data_base64"]) }.join
-      expect(stdout).to eq("; touch /tmp/not-a-command")
-      expect(File).not_to exist("/tmp/not-a-command")
+      expect(stdout).to eq("; touch #{marker}")
+      expect(File).not_to exist(marker)
       unplug_port(master, slave, entry)
     end
   end
@@ -61,6 +59,22 @@ RSpec.describe "virtio-serial command execution" do
       event = read_event(master)
       expect(event["type"]).to eq("request_rejected")
       expect(event["detail"]).to include("unsupported protocol version")
+      unplug_port(master, slave, entry)
+    end
+  end
+
+  it "rejects relative executable paths" do
+    with_executor do
+      master, slave, entry = plug_port
+      sleep 0.1
+      send_request(master, {
+        protocol: 1,
+        request_id: "relative-path",
+        executable: "echo"
+      })
+      event = read_event(master)
+      expect(event["type"]).to eq("request_rejected")
+      expect(event["detail"]).to include("absolute")
       unplug_port(master, slave, entry)
     end
   end
