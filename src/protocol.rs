@@ -58,12 +58,20 @@ impl Request {
             }
         }
         for (key, value) in &self.env {
-            if key.is_empty()
-                || key.contains('=')
-                || key.contains('\0')
-                || value.contains('\0')
-            {
-                return Err(format!("invalid environment entry: {key:?}"));
+            let mut characters = key.chars();
+            let valid_name = characters
+                .next()
+                .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+                && characters.all(|character| {
+                    character.is_ascii_alphanumeric() || character == '_'
+                });
+            let reserved = key == "PATH"
+                || key == "IFS"
+                || key == "ENV"
+                || key == "BASH_ENV"
+                || key.starts_with("LD_");
+            if !valid_name || reserved || value.contains('\0') {
+                return Err(format!("invalid or reserved environment entry: {key:?}"));
             }
         }
         let timeout = self.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
