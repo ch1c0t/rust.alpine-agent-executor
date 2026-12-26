@@ -20,4 +20,4 @@ jobs:
           path: artifact
 
       - name: Run acceptance tests
-        run: scripts/ci/run-acceptance.sh artifact/alpine-agent-executor.tar.gz
+        run: scripts/ci/run-acceptance.sh artifact/alpine-agent-executor

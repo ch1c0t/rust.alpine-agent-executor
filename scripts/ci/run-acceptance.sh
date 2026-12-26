@@ -2,19 +2,20 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ARCHIVE="${1:?usage: run-acceptance.sh ARTIFACT_ARCHIVE}"
+BINARY="${1:?usage: run-acceptance.sh EXECUTABLE}"
 
-case "$ARCHIVE" in
+case "$BINARY" in
   /*) ;;
-  *) ARCHIVE="$ROOT/$ARCHIVE" ;;
+  *) BINARY="$ROOT/$BINARY" ;;
 esac
-test -f "$ARCHIVE"
 
-BINARY_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/executor-artifact"
-mkdir -p "$BINARY_DIR"
-tar -xzf "$ARCHIVE" -C "$BINARY_DIR"
+if [[ ! -f "$BINARY" ]]; then
+  echo "uploaded executable is missing: $BINARY" >&2
+  exit 1
+fi
 
-export ALPINE_AGENT_EXECUTOR="$BINARY_DIR/alpine-agent-executor"
+chmod +x "$BINARY"
+export ALPINE_AGENT_EXECUTOR="$BINARY"
 test -x "$ALPINE_AGENT_EXECUTOR"
 
 gem install --user-install rspec

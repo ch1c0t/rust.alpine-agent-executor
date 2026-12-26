@@ -16,13 +16,9 @@ BINARY = ENV.fetch(
 
 RSpec.configure do |config|
   config.before(:suite) do
-    unless ENV.key?("ALPINE_AGENT_EXECUTOR")
-      _stdout, stderr, status = Open3.capture3(
-        "cargo", "build", "--manifest-path",
-        File.join(ROOT, "Cargo.toml"),
-        chdir: ROOT
-      )
-      raise "cargo build failed:\n#{stderr}" unless status.success?
+    unless File.file?(BINARY)
+      raise "executor executable is missing: #{BINARY}; build it first " \
+        "or set ALPINE_AGENT_EXECUTOR"
     end
     unless File.executable?(BINARY)
       raise "executor is not executable: #{BINARY}"
