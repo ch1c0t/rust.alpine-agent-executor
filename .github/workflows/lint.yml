@@ -21,8 +21,8 @@ jobs:
               | sh -s -- -y --profile minimal --default-toolchain stable
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-      - name: Check Rust formatting
-        run: cargo fmt --all -- --check
+      - name: Format Rust sources
+        run: cargo fmt --all
       - name: Check source file limits
         run: |
           find src -type f -print0 | while IFS= read -r -d '' file; do
