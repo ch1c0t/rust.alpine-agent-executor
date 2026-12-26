@@ -3,7 +3,7 @@ use crate::protocol::{Request, PROTOCOL_VERSION};
 pub(super) fn check(request: &Request) -> Result<(), String> {
     if request.protocol != PROTOCOL_VERSION {
         return Err(format!(
-            "unsupported protocol: {}", request.protocol,
+            "unsupported protocol version: {}", request.protocol,
         ));
     }
     let id = &request.request_id;
