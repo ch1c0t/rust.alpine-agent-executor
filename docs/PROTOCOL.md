@@ -24,7 +24,7 @@ The maximum request frame defaults to 1 MiB.
 Only `protocol`, `request_id`, `executable`, `args`, `env`, `cwd`,
 and `timeout_ms` are accepted. `cwd`, `env`, `args`, and
 `timeout_ms` are optional. The executable must be an absolute path.
-Requests are rejected when fields are invalid or unknown.
+Requests are rejected when fields are invalid or unknown. Environment names must be valid ASCII identifiers. `PATH`, `IFS`, `ENV`, `BASH_ENV`, and every `LD_*` variable are reserved and rejected; the executor supplies a fixed `PATH`.
 
 ## Response events
 
@@ -37,8 +37,9 @@ Responses are JSONL objects with `protocol: 1` and a `type` field.
 - `request_rejected`: invalid request; includes a reason.
 - `protocol_error`: oversized frame or framing error.
 
-A timeout terminates the direct child and returns exit code 124 with
-`timed_out: true`. On transport loss, the child is killed and reaped;
+A timeout kills the command process group and returns exit code 124 with
+`timed_out: true`. Each command starts a new session so ordinary descendants
+are included. On transport loss, the process group is killed and reaped;
 the connection is abandoned without attempting to return a final frame.
 
 ## Audit artifacts
