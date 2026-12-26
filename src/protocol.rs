@@ -31,20 +31,26 @@ impl Request {
         }
         if self.request_id.is_empty()
             || self.request_id.len() > 128
-            || self.request_id == "."
-            || self.request_id == ".."
             || !self.request_id.chars().all(|character| {
                 character.is_ascii_alphanumeric()
                     || matches!(character, '.' | '_' | '-')
             })
+            || self.request_id == "."
+            || self.request_id == ".."
         {
-            return Err("request_id must contain 1..=128 safe ASCII characters".to_owned());
+            return Err(
+                "request_id must contain 1..=128 safe ASCII characters".to_owned()
+            );
         }
-        if self.executable.is_empty()
+        let executable = PathBuf::from(&self.executable);
+        if !executable.is_absolute()
             || self.executable.contains('\0')
             || self.executable.contains('\n')
         {
-            return Err("executable must be a non-empty single-line path".to_owned());
+            return Err("executable must be an absolute single-line path".to_owned());
+        }
+        if self.args.iter().any(|argument| argument.contains('\0')) {
+            return Err("arguments must not contain NUL bytes".to_owned());
         }
         if let Some(cwd) = &self.cwd {
             if cwd.as_os_str().to_string_lossy().contains('\0') {
