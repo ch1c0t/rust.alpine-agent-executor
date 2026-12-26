@@ -6,7 +6,7 @@ use std::io;
 
 use super::{open, record};
 
-pub(super) fn serve(
+pub(in crate::executor::service) fn serve(
     found: DiscoveredPort, config: &Config, audit: &mut AuditLog,
 ) -> io::Result<()> {
     let Some(mut port) = open::port(&found, config) else {
