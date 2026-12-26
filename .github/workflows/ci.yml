@@ -41,4 +41,5 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
       - run: gem install rspec
+      - run: echo "$(ruby -e 'puts Gem.user_dir')/bin" >> "$GITHUB_PATH"
       - run: rspec
