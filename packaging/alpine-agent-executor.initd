@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+
+name="Alpine Agent Executor"
+description="Hot-plug aware virtio-serial command executor"
+
+command="/usr/sbin/alpine-agent-executor"
+command_background="yes"
+pidfile="/run/\${RC_SVCNAME}.pid"
+output_log="/var/log/alpine-agent-executor/service.log"
+error_log="/var/log/alpine-agent-executor/service.log"
+
+command_args="--port-name \${PORT_NAME:-org.alpine.agent.exec.0} --audit-log \${AUDIT_LOG:-/var/log/alpine-agent-executor/audit.jsonl} --runs-dir \${RUNS_DIR:-/var/lib/alpine-agent-executor/runs}"
+
+depend() {
+    need localmount
+    after bootmisc
+}
+
+start_pre() {
+    checkpath --directory --owner root:root --mode 0750 \
+        /var/log/alpine-agent-executor
+    checkpath --directory --owner root:root --mode 0750 \
+        /var/lib/alpine-agent-executor
+    checkpath --directory --owner root:root --mode 0750 \
+        "\${RUNS_DIR:-/var/lib/alpine-agent-executor/runs}"
+}
