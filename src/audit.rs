@@ -31,7 +31,8 @@ impl AuditLog {
             "event": event,
             "details": details,
         });
-        serde_json::to_writer(&mut self.file, &record)?;
+        serde_json::to_writer(&mut self.file, &record)
+            .map_err(io::Error::other)?;
         self.file.write_all(b"\n")?;
         self.file.sync_data()
     }
