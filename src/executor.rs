@@ -22,6 +22,10 @@ enum Output {
 
 pub fn run(config: Config) -> io::Result<()> {
     fs::create_dir_all(&config.runs_dir)?;
+    fs::set_permissions(
+        &config.runs_dir,
+        fs::Permissions::from_mode(0o700),
+    )?;
     let mut audit = AuditLog::open(&config.audit_log)?;
     audit.record("executor_started", json!({
         "protocol": PROTOCOL_VERSION,
