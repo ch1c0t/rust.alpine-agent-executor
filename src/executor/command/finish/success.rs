@@ -14,7 +14,7 @@ pub fn success(
     audit: &mut AuditLog,
     id: String,
     started: u128,
-    mut files: RunArtifacts,
+    files: RunArtifacts,
     result: ProcessResult,
 ) -> io::Result<()> {
     files.stdout.sync_all()?;
