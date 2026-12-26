@@ -39,18 +39,34 @@ RSpec.describe "virtio-serial hotplug lifecycle" do
       master1, slave1, entry1 = plug_port(entry: "vport1p1")
       sleep 0.1
 
+      child_pid_file = File.join(@directory, "child.pid")
+      shell_command = "sleep 10 & echo $! > #{child_pid_file}; wait"
       send_request(master1, {
         protocol: 1,
         request_id: "interrupted-001",
-        executable: "/bin/sleep",
-        args: ["10"],
+        executable: "/bin/sh",
+        args: ["-c", shell_command],
         timeout_ms: 15000
       })
       started = read_event(master1)
       expect(started["type"]).to eq("command_started")
+      Timeout.timeout(2) do
+        sleep 0.02 until File.exist?(child_pid_file)
+      end
+      child_pid = File.read(child_pid_file).to_i
+      expect(Process.kill(0, child_pid)).to eq(1)
 
       unplug_port(master1, slave1, entry1)
-      sleep 0.2
+      Timeout.timeout(2) do
+        loop do
+          begin
+            Process.kill(0, child_pid)
+            sleep 0.02
+          rescue Errno::ESRCH
+            break
+          end
+        end
+      end
 
       master2, slave2, entry2 = plug_port(entry: "vport3p1")
       events = run_request(
