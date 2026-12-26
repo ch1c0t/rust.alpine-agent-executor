@@ -10,7 +10,7 @@ jobs:
     steps:
       - name: Fetch source
         run: |
-          git init .
+          git init --object-format=sha256 .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           git fetch --depth 1 origin "$GITHUB_REF"
           git checkout --detach FETCH_HEAD
@@ -29,7 +29,7 @@ jobs:
     steps:
       - name: Fetch source
         run: |
-          git init .
+          git init --object-format=sha256 .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           git fetch --depth 1 origin "$GITHUB_REF"
           git checkout --detach FETCH_HEAD
