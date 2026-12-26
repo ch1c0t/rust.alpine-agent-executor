@@ -10,8 +10,12 @@ use super::super::super::artifacts::RunArtifacts;
 use super::super::process::ProcessResult;
 
 pub fn success(
-    port: &mut Port, audit: &mut AuditLog, id: String,
-    started: u128, mut files: RunArtifacts, result: ProcessResult,
+    port: &mut Port,
+    audit: &mut AuditLog,
+    id: String,
+    started: u128,
+    files: RunArtifacts,
+    result: ProcessResult,
 ) -> io::Result<()> {
     files.stdout.sync_all()?;
     files.stderr.sync_all()?;
