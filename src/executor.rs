@@ -309,7 +309,7 @@ fn spawn_and_stream(
         "gid": unsafe { libc::getgid() },
         "egid": unsafe { libc::getegid() },
     })) {
-        terminate_child(&mut child);
+        let _ = terminate_child(&mut child);
         return Err(error);
     }
 
@@ -320,7 +320,7 @@ fn spawn_and_stream(
 
     loop {
         if port.is_disconnected()? {
-            terminate_child(&mut child);
+            let _ = terminate_child(&mut child);
             audit.record("process_interrupted", json!({
                 "request_id": request_id,
                 "pid": pid,
