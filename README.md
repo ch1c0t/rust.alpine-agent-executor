@@ -43,9 +43,11 @@ alpine-agent-executor \
   --runs-dir /var/lib/alpine-agent-executor/runs
 ```
 
-For OpenRC, install the supplied service files:
+Install the binary and, for OpenRC, install the supplied service files:
 
 ```sh
+install -m 0755 target/release/alpine-agent-executor \
+  /usr/sbin/alpine-agent-executor
 install -m 0755 packaging/alpine-agent-executor.initd \
   /etc/init.d/alpine-agent-executor
 install -m 0644 packaging/alpine-agent-executor.confd \
