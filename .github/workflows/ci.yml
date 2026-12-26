@@ -21,7 +21,6 @@ jobs:
               | sh -s -- -y --profile minimal --default-toolchain stable
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-      - run: cargo fmt --all
       - run: cargo test --all-targets
 
   rspec-acceptance:

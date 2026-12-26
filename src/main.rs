@@ -13,7 +13,6 @@ fn main() {
             std::process::exit(2);
         }
     };
-
     if let Err(error) = executor::run(config) {
         eprintln!("alpine-agent-executor: {error}");
         std::process::exit(1);

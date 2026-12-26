@@ -1,0 +1,42 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rustfmt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch source
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Install Rust if needed
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Check source file limits
+        run: |
+          find src -type f -print0 | while IFS= read -r -d '' file; do
+            awk '
+              length($0) >= 74 {
+                printf "%s:%d: line has %d characters\n", FILENAME, NR, length($0)
+                failed = 1
+              }
+              END {
+                if (NR >= 37) {
+                  printf "%s: file has %d lines\n", FILENAME, NR
+                  failed = 1
+                }
+                exit failed
+              }
+            ' "$file" || exit 1
+          done
