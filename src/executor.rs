@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -77,6 +78,7 @@ fn serve_port(
     audit: &mut AuditLog,
 ) -> io::Result<()> {
     let mut buffer = Vec::new();
+    let mut discard_frame = false;
     loop {
         let Some(chunk) = port.read_available(config.scan_interval)? else {
             if port.is_disconnected()? {
@@ -87,20 +89,26 @@ fn serve_port(
 
         for byte in chunk {
             if byte == b'\n' {
-                let frame = std::mem::take(&mut buffer);
-                if frame.is_empty() {
+                if discard_frame {
+                    discard_frame = false;
+                    buffer.clear();
                     continue;
                 }
-                if let Err(error) = handle_frame(port, config, audit, &frame) {
-                    return Err(error);
+                let frame = std::mem::take(&mut buffer);
+                if !frame.is_empty() {
+                    handle_frame(port, config, audit, &frame)?;
                 }
-            } else {
+            } else if !discard_frame {
                 buffer.push(byte);
                 if buffer.len() > config.max_frame_bytes {
-                    send_event(port, "protocol_error", None, Some(
-                        "request frame exceeds configured maximum".to_owned()
-                    ))?;
+                    send_event(
+                        port,
+                        "protocol_error",
+                        None,
+                        Some("request frame exceeds configured maximum".to_owned()),
+                    )?;
                     buffer.clear();
+                    discard_frame = true;
                 }
             }
         }
@@ -172,7 +180,9 @@ fn execute_request(
         "timeout_ms": request.timeout_ms,
     });
     write_json(&manifest_path, &manifest)?;
-    let manifest_digest = sha256(&serde_json::to_vec(&manifest)?);
+    let manifest_digest = sha256(
+        &serde_json::to_vec(&manifest).map_err(io::Error::other)?
+    );
 
     audit.record("command_accepted", json!({
         "request_id": request_id,
@@ -188,14 +198,41 @@ fn execute_request(
 
     let mut stdout_file = create_output(&stdout_path)?;
     let mut stderr_file = create_output(&stderr_path)?;
-    let (status, timed_out, pid) = spawn_and_stream(
+    let (status, timed_out, pid) = match spawn_and_stream(
         port,
         &request,
         &mut stdout_file,
         &mut stderr_file,
         &request_id,
         audit,
-    )?;
+    ) {
+        Ok(result) => result,
+        Err(error) if error.kind() == io::ErrorKind::NotFound
+            || error.kind() == io::ErrorKind::PermissionDenied
+            || error.kind() == io::ErrorKind::InvalidInput =>
+        {
+            let finished = timestamp_ms();
+            let result = json!({
+                "protocol": PROTOCOL_VERSION,
+                "type": "command_finished",
+                "request_id": request_id,
+                "pid": Value::Null,
+                "started_at_unix_ms": started,
+                "finished_at_unix_ms": finished,
+                "duration_ms": finished.saturating_sub(started),
+                "exit_code": 127,
+                "timed_out": false,
+                "error": error.to_string(),
+                "stdout_sha256": hash_file(&stdout_path)?,
+                "stderr_sha256": hash_file(&stderr_path)?,
+                "manifest_sha256": manifest_digest,
+            });
+            write_json(&run_dir.join("result.json"), &result)?;
+            audit.record("command_start_failed", result.clone())?;
+            return send_value(port, &result);
+        }
+        Err(error) => return Err(error),
+    };
 
     let stdout_digest = hash_file(&stdout_path)?;
     let stderr_digest = hash_file(&stderr_path)?;
@@ -315,7 +352,9 @@ fn spawn_and_stream(
         124
     } else {
         exit_status
-            .and_then(|status| status.code().or_else(|| status.signal().map(|signal| 128 + signal)))
+            .and_then(|status| {
+                status.code().or_else(|| status.signal().map(|signal| 128 + signal))
+            })
             .unwrap_or(1)
     };
     if timed_out {
@@ -370,16 +409,29 @@ fn send_event(
 }
 
 fn send_value(port: &mut Port, value: &Value) -> io::Result<()> {
-    let mut frame = serde_json::to_vec(value)?;
+    let mut frame = serde_json::to_vec(value).map_err(io::Error::other)?;
     frame.push(b'\n');
     port.write_all(&frame)
 }
 
 fn create_run_directory(root: &Path, request_id: &str) -> io::Result<PathBuf> {
-    let name = format!("{request_id}-{}", timestamp_ms());
-    let path = root.join(name);
-    fs::create_dir(&path)?;
-    Ok(path)
+    for suffix in 0..1000_u16 {
+        let name = if suffix == 0 {
+            format!("{request_id}-{}", timestamp_ms())
+        } else {
+            format!("{request_id}-{}-{suffix}", timestamp_ms())
+        };
+        let path = root.join(name);
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate a unique run directory",
+    ))
 }
 
 fn create_output(path: &Path) -> io::Result<File> {
@@ -388,7 +440,7 @@ fn create_output(path: &Path) -> io::Result<File> {
 
 fn write_json(path: &Path, value: &Value) -> io::Result<()> {
     let mut file = create_output(path)?;
-    serde_json::to_writer_pretty(&mut file, value)?;
+    serde_json::to_writer_pretty(&mut file, value).map_err(io::Error::other)?;
     file.write_all(b"\n")?;
     file.sync_all()
 }
