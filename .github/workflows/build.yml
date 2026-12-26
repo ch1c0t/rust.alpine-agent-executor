@@ -23,5 +23,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: alpine-agent-executor
-          path: dist/alpine-agent-executor.tar.gz
+          path: target/release/alpine-agent-executor
           if-no-files-found: error
