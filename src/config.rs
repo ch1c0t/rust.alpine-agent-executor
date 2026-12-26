@@ -18,16 +18,19 @@ impl Default for Config {
             port_name: "org.alpine.agent.exec.0".to_owned(),
             sysfs_root: PathBuf::from("/sys/class/virtio-ports"),
             dev_root: PathBuf::from("/dev"),
-            audit_log: PathBuf::from(
-                "/var/log/alpine-agent-executor/audit.jsonl",
-            ),
-            runs_dir: PathBuf::from(
-                "/var/lib/alpine-agent-executor/runs",
-            ),
+            audit_log: PathBuf::from("/var/log/alpine-agent-executor/audit.jsonl"),
+            runs_dir: PathBuf::from("/var/lib/alpine-agent-executor/runs"),
             scan_interval: Duration::from_millis(250),
             max_frame_bytes: 1024 * 1024,
         }
     }
+}
+
+fn next_value(
+    args: &mut impl Iterator<Item = String>,
+    option: &str,
+) -> Result<String, String> {
+    args.next().ok_or_else(|| format!("missing value for {option}"))
 }
 
 pub fn parse_args<I>(args: I) -> Result<Option<Config>, String>
@@ -38,10 +41,6 @@ where
     let mut args = args.into_iter();
 
     while let Some(argument) = args.next() {
-        let value = |args: &mut _| {
-            args.next().ok_or_else(|| format!("missing value for {argument}"))
-        };
-
         match argument.as_str() {
             "-h" | "--help" => {
                 print_help();
@@ -51,21 +50,13 @@ where
                 println!("{}", env!("CARGO_PKG_VERSION"));
                 return Ok(None);
             }
-            "--port-name" => config.port_name = value(&mut args)?,
-            "--sysfs-root" => {
-                config.sysfs_root = PathBuf::from(value(&mut args)?)
-            }
-            "--dev-root" => {
-                config.dev_root = PathBuf::from(value(&mut args)?)
-            }
-            "--audit-log" => {
-                config.audit_log = PathBuf::from(value(&mut args)?)
-            }
-            "--runs-dir" => {
-                config.runs_dir = PathBuf::from(value(&mut args)?)
-            }
+            "--port-name" => config.port_name = next_value(&mut args, &argument)?,
+            "--sysfs-root" => config.sysfs_root = PathBuf::from(next_value(&mut args, &argument)?),
+            "--dev-root" => config.dev_root = PathBuf::from(next_value(&mut args, &argument)?),
+            "--audit-log" => config.audit_log = PathBuf::from(next_value(&mut args, &argument)?),
+            "--runs-dir" => config.runs_dir = PathBuf::from(next_value(&mut args, &argument)?),
             "--scan-interval-ms" => {
-                let milliseconds = value(&mut args)?
+                let milliseconds = next_value(&mut args, &argument)?
                     .parse::<u64>()
                     .map_err(|_| "invalid --scan-interval-ms".to_owned())?;
                 if milliseconds == 0 || milliseconds > 60_000 {
@@ -74,7 +65,7 @@ where
                 config.scan_interval = Duration::from_millis(milliseconds);
             }
             "--max-frame-bytes" => {
-                let bytes = value(&mut args)?
+                let bytes = next_value(&mut args, &argument)?
                     .parse::<usize>()
                     .map_err(|_| "invalid --max-frame-bytes".to_owned())?;
                 if !(1024..=16 * 1024 * 1024).contains(&bytes) {
@@ -112,4 +103,29 @@ fn print_help() {
          -h, --help                Show this help\n\
          --version                 Show version"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_overrides() {
+        let config = parse_args([
+            "--port-name".to_owned(),
+            "org.test.exec".to_owned(),
+            "--scan-interval-ms".to_owned(),
+            "10".to_owned(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(config.port_name, "org.test.exec");
+        assert_eq!(config.scan_interval, Duration::from_millis(10));
+    }
+
+    #[test]
+    fn rejects_zero_scan_interval() {
+        let result = parse_args(["--scan-interval-ms".to_owned(), "0".to_owned()]);
+        assert!(result.is_err());
+    }
 }
