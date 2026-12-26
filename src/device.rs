@@ -18,9 +18,7 @@ pub fn discover_port(
 ) -> io::Result<Option<DiscoveredPort>> {
     let entries = match fs::read_dir(sysfs_root) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(None);
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
 
@@ -29,8 +27,7 @@ pub fn discover_port(
 
     for entry in entries {
         let class_entry = entry.file_name().to_string_lossy().into_owned();
-        let name_path = entry.path().join("name");
-        let name = match fs::read_to_string(name_path) {
+        let name = match fs::read_to_string(entry.path().join("name")) {
             Ok(name) => name.trim().to_owned(),
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
@@ -49,12 +46,8 @@ pub fn discover_port(
             continue;
         }
 
-        return Ok(Some(DiscoveredPort {
-            class_entry,
-            device_path,
-        }));
+        return Ok(Some(DiscoveredPort { class_entry, device_path }));
     }
-
     Ok(None)
 }
 
@@ -72,10 +65,7 @@ impl Port {
         Ok(Self { file })
     }
 
-    pub fn read_available(
-        &mut self,
-        timeout: Duration,
-    ) -> io::Result<Option<Vec<u8>>> {
+    pub fn read_available(&mut self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
         let events = self.poll(libc::POLLIN, timeout)?;
         if events & libc::POLLIN != 0 {
             let mut buffer = vec![0_u8; 16 * 1024];
@@ -85,11 +75,10 @@ impl Port {
                     buffer.truncate(count);
                     return Ok(Some(buffer));
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    return Ok(None);
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
-                    return Ok(None);
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => return Ok(None),
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => {
+                    return Err(disconnected_error())
                 }
                 Err(error) => return Err(error),
             }
@@ -101,8 +90,7 @@ impl Port {
     }
 
     pub fn is_disconnected(&self) -> io::Result<bool> {
-        let events = self.poll(0, Duration::ZERO)?;
-        Ok(is_hangup(events))
+        Ok(is_hangup(self.poll(0, Duration::ZERO)?))
     }
 
     pub fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -120,6 +108,9 @@ impl Port {
                 Ok(count) => offset += count,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => {
+                    return Err(disconnected_error())
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -133,9 +124,7 @@ impl Port {
             revents: 0,
         };
         let milliseconds = timeout.as_millis().min(i32::MAX as u128) as i32;
-        let result = unsafe {
-            libc::poll(&mut descriptor, 1, milliseconds)
-        };
+        let result = unsafe { libc::poll(&mut descriptor, 1, milliseconds) };
         if result < 0 {
             let error = io::Error::last_os_error();
             if error.kind() == io::ErrorKind::Interrupted {
@@ -152,8 +141,49 @@ fn is_hangup(events: i16) -> bool {
 }
 
 fn disconnected_error() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::NotConnected,
-        "virtio-serial device disconnected",
-    )
+    io::Error::new(io::ErrorKind::NotConnected, "virtio-serial device disconnected")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn finds_port_by_name_not_device_number() {
+        let root = std::env::temp_dir().join(format!(
+            "virtio-discovery-{}-{}",
+            std::process::id(),
+            crate::audit::timestamp_ms()
+        ));
+        let sysfs = root.join("sysfs");
+        let dev = root.join("dev");
+        fs::create_dir_all(sysfs.join("vport7p1")).unwrap();
+        fs::create_dir_all(&dev).unwrap();
+        fs::write(sysfs.join("vport7p1/name"), "org.alpine.agent.exec.0\n").unwrap();
+        symlink("/dev/null", dev.join("vport7p1")).unwrap();
+
+        let found = discover_port(&sysfs, &dev, "org.alpine.agent.exec.0")
+            .unwrap().unwrap();
+        assert_eq!(found.class_entry, "vport7p1");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ignores_non_character_device_nodes() {
+        let root = std::env::temp_dir().join(format!(
+            "virtio-discovery-{}-{}",
+            std::process::id(),
+            crate::audit::timestamp_ms()
+        ));
+        let sysfs = root.join("sysfs");
+        let dev = root.join("dev");
+        fs::create_dir_all(sysfs.join("vport2p1")).unwrap();
+        fs::create_dir_all(&dev).unwrap();
+        fs::write(sysfs.join("vport2p1/name"), "expected\n").unwrap();
+        fs::write(dev.join("vport2p1"), "not a char device").unwrap();
+
+        assert!(discover_port(&sysfs, &dev, "expected").unwrap().is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
 }
