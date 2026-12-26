@@ -1,5 +1,6 @@
 require "base64"
 require "fileutils"
+require "io/console"
 require "json"
 require "open3"
 require "pty"
