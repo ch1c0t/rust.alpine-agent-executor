@@ -15,7 +15,7 @@ jobs:
     needs: build
     uses: ch1c0t/alpine-agent-executor.acceptance/.github/workflows/acceptance.yml@9e50537bebb510909f7de1e75a46e71b5c0330803b4053e00120bb469fc48495
     with:
-      suite-ref: 0a06c53b515bfc7d5fa523fd2944ff42c4684b7f69102e5bb1cc94607670c238
+      suite-ref: 5e58584610dc00ba7aceac1d9335deca76c6dbc9e595baa07b7edb9ce0930968
       artifact-name: alpine-agent-executor
       executable-name: alpine-agent-executor
       implementation: Rust
